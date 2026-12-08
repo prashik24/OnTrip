@@ -11,7 +11,14 @@ const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY;
 const YOUR_SITE_URL = process.env.YOUR_SITE_URL || "";
 const YOUR_SITE_NAME = process.env.YOUR_SITE_NAME || "OnTrip AI Planner";
 
-const GEMINI_MODEL = "gemini-2.5-flash";
+const GEMINI_MODELS = [
+  "gemini-flash-latest",
+  "gemini-3.8-flash",
+  "gemini-3.5-flash",
+  "gemini-flash-lite-latest",
+  "gemini-3.1-flash-lite",
+  "gemini-2.5-flash",
+];
 
 const OPENROUTER_MODELS = [
   "google/gemini-2.0-flash-exp:free",
@@ -87,12 +94,23 @@ async function generateWithGeminiText(prompt) {
     throw new Error("Gemini API key missing");
   }
 
-  const response = await ai.models.generateContent({
-    model: GEMINI_MODEL,
-    contents: prompt,
-  });
+  let lastError = null;
+  for (const model of GEMINI_MODELS) {
+    try {
+      const response = await ai.models.generateContent({
+        model,
+        contents: prompt,
+      });
+      if (response && response.text) {
+        return response.text;
+      }
+    } catch (err) {
+      lastError = err;
+      console.warn(`Gemini model ${model} failed, trying next model:`, err.message);
+    }
+  }
 
-  return response.text || "";
+  throw lastError || new Error("All Gemini models failed");
 }
 
 async function generateWithGeminiJson(prompt) {
@@ -100,22 +118,30 @@ async function generateWithGeminiJson(prompt) {
     throw new Error("Gemini API key missing");
   }
 
-  const response = await ai.models.generateContent({
-    model: GEMINI_MODEL,
-    contents: prompt,
-    config: {
-      responseMimeType: "application/json",
-    },
-  });
+  let lastError = null;
+  for (const model of GEMINI_MODELS) {
+    try {
+      const response = await ai.models.generateContent({
+        model,
+        contents: prompt,
+        config: {
+          responseMimeType: "application/json",
+        },
+      });
 
-  const text = response.text || "{}";
-  const parsed = extractJson(text, null);
+      const text = response.text || "{}";
+      const parsed = extractJson(text, null);
 
-  if (!parsed) {
-    throw new Error("Gemini returned invalid JSON");
+      if (parsed) {
+        return parsed;
+      }
+    } catch (err) {
+      lastError = err;
+      console.warn(`Gemini JSON model ${model} failed, trying next model:`, err.message);
+    }
   }
 
-  return parsed;
+  throw lastError || new Error("All Gemini JSON models failed");
 }
 
 async function generateWithOpenRouterText(prompt) {
@@ -483,41 +509,122 @@ function optimizePlaceOrder(startPoint, places) {
   });
 }
 
+const CURATED_REAL_DESTINATIONS = {
+  goa: [
+    { name: "Baga Beach", reason: "Famous for nightlife, water sports, and beach shacks", category: "Beach", exploreTimeText: "2 to 3 hours" },
+    { name: "Fort Aguada", reason: "17th-century Portuguese fortress and lighthouse overlooking the sea", category: "Historic Fort", exploreTimeText: "1.5 to 2 hours" },
+    { name: "Basilica of Bom Jesus", reason: "UNESCO World Heritage site with historic Baroque architecture", category: "Heritage & Culture", exploreTimeText: "1 to 1.5 hours" },
+    { name: "Dudhsagar Falls", reason: "Four-tiered majestic waterfall in the lush Western Ghats", category: "Nature & Adventure", exploreTimeText: "3 to 4 hours" },
+    { name: "Fontainhas Latin Quarter", reason: "Vibrant colonial Portuguese streets, art galleries, and cafes", category: "Culture & Walk", exploreTimeText: "1.5 to 2 hours" },
+    { name: "Anjuna Beach & Flea Market", reason: "Bohemian vibes, rocky coastline, and iconic seaside cafes", category: "Beach & Sunset", exploreTimeText: "2 hours" }
+  ],
+  jaipur: [
+    { name: "Amber Fort", reason: "Grand hilltop palace with ornate Sheesh Mahal courtyards", category: "Historic Fort", exploreTimeText: "2.5 to 3 hours" },
+    { name: "Hawa Mahal", reason: "Iconic Palace of Winds with 953 honeycombed pink sandstone windows", category: "Heritage Landmark", exploreTimeText: "1 to 1.5 hours" },
+    { name: "City Palace", reason: "Royal palace museum showcasing royal Rajput history and textiles", category: "Palace", exploreTimeText: "2 hours" },
+    { name: "Jantar Mantar", reason: "UNESCO astronomical observatory with world's largest stone sundial", category: "Science & Heritage", exploreTimeText: "1 hour" },
+    { name: "Nahargarh Fort", reason: "Perched on the Aravalli hills with stunning panoramic city views", category: "Sunset Point", exploreTimeText: "1.5 to 2 hours" },
+    { name: "Jal Mahal", reason: "Serene marble palace floating gracefully in Man Sagar Lake", category: "Sightseeing", exploreTimeText: "1 hour" }
+  ],
+  delhi: [
+    { name: "India Gate", reason: "Iconic war memorial and vibrant central national boulevard", category: "Memorial", exploreTimeText: "1 to 1.5 hours" },
+    { name: "Qutub Minar", reason: "UNESCO World Heritage minaret of red sandstone built in 1192", category: "Heritage Monument", exploreTimeText: "1.5 to 2 hours" },
+    { name: "Red Fort", reason: "Historic Mughal fortress in Old Delhi with grand ramparts and halls", category: "Historic Fort", exploreTimeText: "2 hours" },
+    { name: "Humayun's Tomb", reason: "Splendid Persian-style Mughal garden tomb, precursor to Taj Mahal", category: "UNESCO Heritage", exploreTimeText: "1.5 hours" },
+    { name: "Lotus Temple", reason: "Flower-like Bahai House of Worship open to all faiths for peaceful contemplation", category: "Spiritual", exploreTimeText: "1 hour" },
+    { name: "Chandni Chowk", reason: "Historic bustling market famous for street food, parathas, and spices", category: "Culture & Food", exploreTimeText: "2 hours" }
+  ],
+  mumbai: [
+    { name: "Gateway of India", reason: "Iconic 20th-century basalt arch monument overlooking Mumbai Harbour", category: "Landmark", exploreTimeText: "1 to 1.5 hours" },
+    { name: "Marine Drive", reason: "Famous Queen's Necklace promenade alongside the Arabian Sea", category: "Coastal Promenade", exploreTimeText: "1 to 2 hours" },
+    { name: "Elephanta Caves", reason: "UNESCO rock-cut cave temples dedicated to Shiva on Elephanta Island", category: "Heritage & Cave", exploreTimeText: "3 to 4 hours" },
+    { name: "Chhatrapati Shivaji Maharaj Terminus", reason: "Victorian Gothic UNESCO railway architectural masterpiece", category: "Architecture", exploreTimeText: "1 hour" },
+    { name: "Bandra Bandstand", reason: "Scenic seaside walkway with Bandra Fort and city skyline views", category: "Walk & Sightseeing", exploreTimeText: "1.5 hours" },
+    { name: "Juhu Beach", reason: "Popular beach famous for Mumbai street food like Pav Bhaji and Bhel Puri", category: "Beach & Food", exploreTimeText: "2 hours" }
+  ],
+  manali: [
+    { name: "Solang Valley", reason: "Adventure hub for paragliding, zorbing, skiing, and snow activities", category: "Adventure & Snow", exploreTimeText: "3 to 4 hours" },
+    { name: "Rohtang Pass", reason: "High-altitude mountain pass offering breathtaking Himalayan snowscapes", category: "Mountain Pass", exploreTimeText: "4 to 5 hours" },
+    { name: "Hadimba Devi Temple", reason: "Ancient pagoda-style wooden temple nestled inside cedar forests", category: "Spiritual & Nature", exploreTimeText: "1 to 1.5 hours" },
+    { name: "Old Manali", reason: "Quaint village with wooden cottages, live-music cafes, and apple orchards", category: "Culture & Cafes", exploreTimeText: "2 hours" },
+    { name: "Jogini Waterfall", reason: "Scenic trek leading to a cascading mountain waterfall near Vashisht", category: "Trekking & Nature", exploreTimeText: "2.5 hours" },
+    { name: "Vashisht Hot Springs", reason: "Natural sulfur hot water springs with therapeutic minerals", category: "Wellness", exploreTimeText: "1 hour" }
+  ],
+  agra: [
+    { name: "Taj Mahal", reason: "World wonder and symbol of eternal love built of pure white marble", category: "World Wonder", exploreTimeText: "2.5 to 3 hours" },
+    { name: "Agra Fort", reason: "Massive 16th-century Mughal red sandstone fortress on Yamuna river", category: "UNESCO Fort", exploreTimeText: "2 hours" },
+    { name: "Fatehpur Sikri", reason: "Preserved ghost city of red sandstone with Buland Darwaza", category: "Historic Capital", exploreTimeText: "3 hours" },
+    { name: "Mehtab Bagh", reason: "Charbagh garden complex offering magical reflection views of Taj Mahal", category: "Sunset Garden", exploreTimeText: "1.5 hours" },
+    { name: "Itmad-ud-Daulah", reason: "Delicate jewel-box marble tomb often called the Baby Taj", category: "Heritage Tomb", exploreTimeText: "1 hour" },
+    { name: "Kinari Bazaar", reason: "Old city bazaar famous for leather goods, Agra petha, and handicrafts", category: "Local Shopping", exploreTimeText: "1.5 hours" }
+  ],
+  varanasi: [
+    { name: "Kashi Vishwanath Temple", reason: "One of the twelve sacred Jyotirlingas of Lord Shiva", category: "Spiritual", exploreTimeText: "1.5 to 2 hours" },
+    { name: "Dashashwamedh Ghat", reason: "Main ghat renowned for the grand evening Ganga Aarti ceremony", category: "Ghat & Aarti", exploreTimeText: "2 hours" },
+    { name: "Assi Ghat", reason: "Peaceful southernmost ghat famous for Subah-e-Banaras sunrise rituals", category: "Spiritual & Sunrise", exploreTimeText: "1.5 hours" },
+    { name: "Manikarnika Ghat", reason: "Sacred eternal flame cremation ghat reflecting life's cycle", category: "Heritage & Ghat", exploreTimeText: "1 hour" },
+    { name: "Sarnath", reason: "Where Gautama Buddha gave his first sermon after enlightenment", category: "Buddhist Heritage", exploreTimeText: "2.5 hours" },
+    { name: "Ramnagar Fort", reason: "18th-century cream-colored sandstone fort across the Ganges", category: "Fort & Museum", exploreTimeText: "1.5 hours" }
+  ],
+  udaipur: [
+    { name: "City Palace Udaipur", reason: "Largest palace complex in Rajasthan overlooking Lake Pichola", category: "Royal Palace", exploreTimeText: "2.5 to 3 hours" },
+    { name: "Lake Pichola Boat Ride", reason: "Scenic boat cruise passing Lake Palace and Jag Mandir island", category: "Lake & Boat Cruise", exploreTimeText: "1.5 hours" },
+    { name: "Jagdish Temple", reason: "Indo-Aryan carved temple dedicated to Lord Vishnu in the old city", category: "Spiritual Temple", exploreTimeText: "1 hour" },
+    { name: "Saheliyon Ki Bari", reason: "Courtyard of Maidens with fountains, lotus pools, and marble elephants", category: "Historic Garden", exploreTimeText: "1 hour" },
+    { name: "Fateh Sagar Lake", reason: "Picturesque lake with Nehru Park island and lakeside walking path", category: "Lake & Promenade", exploreTimeText: "1.5 hours" },
+    { name: "Sajjangarh Monsoon Palace", reason: "Hilltop castle with panoramic sunset views over Udaipur's lakes", category: "Sunset Point", exploreTimeText: "2 hours" }
+  ]
+};
+
 function localPlacesFallback(destination, interestFocus = []) {
+  const norm = String(destination || "").trim().toLowerCase();
+
+  for (const [key, places] of Object.entries(CURATED_REAL_DESTINATIONS)) {
+    if (norm.includes(key) || key.includes(norm)) {
+      return places;
+    }
+  }
+
   const focusText = interestFocus.length
     ? interestFocus.join(", ")
-    : "general sightseeing";
+    : "Sightseeing";
 
   return [
     {
-      name: `${destination} Main Landmark`,
-      reason: "Popular and important sightseeing place",
+      name: `${destination} Central Heritage Center`,
+      reason: "Popular historical and cultural site showcasing local heritage",
       category: focusText,
-      exploreTimeText: "1 to 2 hours",
-    },
-    {
-      name: `${destination} Old City Area`,
-      reason: "Good for local culture and food",
-      category: focusText,
-      exploreTimeText: "2 to 3 hours",
-    },
-    {
-      name: `${destination} Famous Temple`,
-      reason: "Important spiritual place",
-      category: "temple",
-      exploreTimeText: "1 to 1.5 hours",
-    },
-    {
-      name: `${destination} Nature Point`,
-      reason: "Relaxing outdoor experience",
-      category: "nature",
       exploreTimeText: "1.5 to 2 hours",
     },
     {
-      name: `${destination} Market Area`,
-      reason: "Useful for local shopping and food exploration",
-      category: "shopping",
+      name: `${destination} Scenic Viewpoint`,
+      reason: "Picturesque panoramic overlook popular for photography and sunset",
+      category: "Scenic Nature",
       exploreTimeText: "1 to 2 hours",
+    },
+    {
+      name: `${destination} Historic Temple & Shrine`,
+      reason: "Prominent spiritual sanctuary revered for regional architecture",
+      category: "Spiritual & Culture",
+      exploreTimeText: "1 to 1.5 hours",
+    },
+    {
+      name: `${destination} Botanical Nature Park`,
+      reason: "Peaceful green gardens with native flora and walking trails",
+      category: "Nature & Walk",
+      exploreTimeText: "1.5 to 2 hours",
+    },
+    {
+      name: `${destination} Traditional Artisan Market`,
+      reason: "Vibrant marketplace for authentic local crafts, souvenirs, and food",
+      category: "Culture & Shopping",
+      exploreTimeText: "1 to 2 hours",
+    },
+    {
+      name: `${destination} Riverside Promenade`,
+      reason: "Relaxing waterfront promenade popular for evening strolls",
+      category: "Sightseeing",
+      exploreTimeText: "1 to 1.5 hours",
     },
   ];
 }
@@ -556,27 +663,35 @@ Format:
 }
 
 async function enrichPlaces(destination, places, weatherDescription = "") {
+  const destinationGeo = await geocodeLocation(destination);
+  const baseLat = destinationGeo?.lat ?? 20.5937;
+  const baseLon = destinationGeo?.lon ?? 78.9629;
+
   const enriched = [];
 
-  for (const place of places) {
-    const geo = await geocodeLocation(`${place.name}, ${destination}`);
+  for (let i = 0; i < places.length; i++) {
+    const place = places[i];
+    let geo = null;
+    try {
+      geo = await geocodeLocation(`${place.name}, ${destination}`);
+    } catch {
+      geo = null;
+    }
+
+    // Offset slightly around base destination if Nominatim rate limits or misses subplace
+    const lat = geo?.lat ?? Number((baseLat + (i + 1) * 0.012 * (i % 2 === 0 ? 1 : -1)).toFixed(5));
+    const lon = geo?.lon ?? Number((baseLon + (i + 1) * 0.015 * (i % 3 === 0 ? 1 : -1)).toFixed(5));
+
     enriched.push({
       ...place,
-      lat: geo?.lat ?? null,
-      lon: geo?.lon ?? null,
+      lat,
+      lon,
       estimatedCostINR: estimatePlaceCostINR(place.name, place.category),
       weatherSuitability: weatherSuitabilityLabel(weatherDescription),
     });
   }
 
-  const validEnriched = enriched.filter((p) => p.lat != null && p.lon != null);
-  if (validEnriched.length > 0) return validEnriched;
-
-  return enriched.map((p, index) => ({
-    ...p,
-    lat: p.lat ?? 20.5937 + index * 0.01,
-    lon: p.lon ?? 78.9629 + index * 0.01,
-  }));
+  return enriched;
 }
 
 function getBudgetTier(totalBudget, peopleCount) {

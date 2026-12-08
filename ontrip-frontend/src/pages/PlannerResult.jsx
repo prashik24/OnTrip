@@ -104,15 +104,10 @@ function PlannerMap({ mapData, itinerary = [], destination = "", focusedPlace = 
         scrollWheelZoom: false,
       }).setView(initialCenter, 12);
 
-      L.tileLayer(
-        "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
-        {
-          maxZoom: 19,
-          subdomains: "abcd",
-          attribution:
-            '&copy; <a href="https://carto.com/">CARTO</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-        }
-      ).addTo(map);
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+      }).addTo(map);
 
       const layerGroup = L.layerGroup().addTo(map);
       layerGroupRef.current = layerGroup;
@@ -627,24 +622,7 @@ export default function PlannerResult() {
                                 {place.order || idx + 1}
                               </div>
                               <div className="plannerResultSequenceContent">
-                                <div className="plannerResultSequenceTitle">
-                                {place.name}
-                                {place.lat && place.lon && (
-                                  <button
-                                    type="button"
-                                    className="plannerViewOnMapBtn"
-                                    onClick={() => {
-                                      setFocusedPlace({ ...place, day: dayItem.day });
-                                      const mapEl = document.getElementById("planner-route-map");
-                                      if (mapEl) {
-                                        mapEl.scrollIntoView({ behavior: "smooth", block: "center" });
-                                      }
-                                    }}
-                                  >
-                                    📍 View on Map
-                                  </button>
-                                )}
-                              </div>
+                                <div className="plannerResultSequenceTitle">{place.name}</div>
                                 <div className="plannerResultSequenceMeta">
                                   Explore: {place.exploreTimeText}
                                 </div>
@@ -689,24 +667,7 @@ export default function PlannerResult() {
                           <div className="plannerResultPlaceIndex">{place.order || index + 1}</div>
 
                           <div>
-                            <div className="plannerResultProviderTitle">
-                            {place.name}
-                            {place.lat && place.lon && (
-                              <button
-                                type="button"
-                                className="plannerViewOnMapBtn"
-                                onClick={() => {
-                                  setFocusedPlace(place);
-                                  const mapEl = document.getElementById("planner-route-map");
-                                  if (mapEl) {
-                                    mapEl.scrollIntoView({ behavior: "smooth", block: "center" });
-                                  }
-                                }}
-                              >
-                                📍 View on Map
-                              </button>
-                            )}
-                          </div>
+                            <div className="plannerResultProviderTitle">{place.name}</div>
                             <div className="plannerResultMutedBox">{place.reason}</div>
                           </div>
                         </div>
