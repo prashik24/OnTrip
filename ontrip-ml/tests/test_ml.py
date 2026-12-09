@@ -1,40 +1,25 @@
-from fastapi.testclient import TestClient
-from main import app
+import sys
+from pathlib import Path
 
-client = TestClient(app)
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-
-def test_health_or_root():
-    response = client.get("/")
-    assert response.status_code in (200, 404)
+from app import RecommendationRequest, get_recommendations, health_check
 
 
-def test_recommend_endpoint():
-    payload = {
-        "places": [
-            {
-                "id": "goa-baga",
-                "name": "Baga Beach",
-                "state": "Goa",
-                "tag": "Beach",
-                "short": "Lively beach with water sports and nightlife.",
-                "topAttractions": ["Baga Beach", "Tito's Lane"],
-            },
-            {
-                "id": "jaipur-amber",
-                "name": "Amber Fort",
-                "state": "Rajasthan",
-                "tag": "Heritage",
-                "short": "Historic hilltop fort and palace.",
-                "topAttractions": ["Amber Fort", "Sheesh Mahal"],
-            },
-        ],
-        "preferred_tags": ["Beach"],
-        "liked_place_ids": [],
-        "top_k": 2,
-    }
-    response = client.post("/recommend", json=payload)
-    assert response.status_code == 200
-    data = response.json()
-    assert "recommendations" in data
-    assert len(data["recommendations"]) > 0
+def test_health_check():
+    res = health_check()
+    assert res["status"] == "healthy"
+    assert res["total_destinations"] > 0
+
+
+def test_recommend_returns_results():
+    req = RecommendationRequest(
+        preferred_tags=["Beach"],
+        liked_places=[],
+        bookmarked_places=[],
+        top_k=3,
+    )
+    res = get_recommendations(req)
+    assert isinstance(res, dict)
+    assert "recommendations" in res
+    assert len(res["recommendations"]) > 0
