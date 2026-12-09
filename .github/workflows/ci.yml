@@ -19,7 +19,7 @@ jobs:
           node-version: "22"
           cache: "npm"
           cache-dependency-path: ontrip-frontend/package-lock.json
-      - run: npm ci
+      - run: npm install
       - run: npm run build
 
   backend-test:
@@ -34,7 +34,7 @@ jobs:
           node-version: "22"
           cache: "npm"
           cache-dependency-path: ontrip-backend/package-lock.json
-      - run: npm ci
+      - run: npm install
       - run: npm test
 
   ml-test:
